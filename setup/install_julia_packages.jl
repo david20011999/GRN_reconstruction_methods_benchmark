@@ -3,8 +3,12 @@
 # Creates the Julia environment of the pipeline in reproducibility/
 # (Project.toml + Manifest.toml).
 #
-#   GRN_JL_SOURCE=<git URL or local path of GRN.jl> [GRN_JL_REV=<tag/commit>] \
-#       julia setup/install_julia_packages.jl
+#   julia setup/install_julia_packages.jl
+#
+# GRN.jl is installed from https://github.com/BgroveP/GRN (main branch).
+# Optional environment variables:
+#   GRN_JL_REV     tag, branch or commit to install instead of main
+#   GRN_JL_SOURCE  other git URL, or local path of a GRN.jl clone
 #
 # RCall needs R: if it is not found automatically, set R_HOME to the R
 # installation (R.home() in R) before running this script.
@@ -20,11 +24,7 @@ Pkg.activate(PROJECT_DIR)
 Pkg.add(["RCall", "DataFrames", "XLSX", "DelimitedFiles", "Statistics",
          "LinearAlgebra", "Random", "Printf"])
 
-src = get(ENV, "GRN_JL_SOURCE", "")
-if isempty(src)
-    error("Set GRN_JL_SOURCE to the git URL or local path of GRN.jl " *
-          "(optionally GRN_JL_REV to the tag/commit used for the paper).")
-end
+src = get(ENV, "GRN_JL_SOURCE", "https://github.com/BgroveP/GRN")
 rev = get(ENV, "GRN_JL_REV", "")
 if isdir(src)
     Pkg.develop(path = src)

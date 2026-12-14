@@ -368,26 +368,27 @@ function run_ssemqr(sim; outdir::AbstractString)
     return add_metadata!(res; method = "ssemQr", sim)
 end
 
-read_grn_matrix(outdir, file, dims) = summary_vector_to_matrix(
-    mean_columns_from_tsv(joinpath(outdir, file)), dims)
+"""
+    read_effects(outdir, file, dims) -> (mean, pip)
 
-# Column means of a whitespace-delimited file of MCMC samples (one row per
-# retained iteration), ignoring non-finite values.
-function mean_columns_from_tsv(path::AbstractString)
-    sums = Float64[]; counts = Int[]
-    for line in eachline(path)
-        s = strip(line); isempty(s) && continue
-        vals = something.(tryparse.(Float64, split(s)), NaN)
-        if isempty(sums)
-            sums = zeros(length(vals)); counts = zeros(Int, length(vals))
-        end
-        for j in eachindex(vals)
-            if isfinite(vals[j]); sums[j] += vals[j]; counts[j] += 1; end
-        end
-    end
-    return [counts[j] > 0 ? sums[j] / counts[j] : NaN for j in eachindex(sums)]
+Posterior mean and posterior inclusion probability (PIP) of every effect in
+a GRN.jl effects file, as matrices with the dimensions of the true matrix.
+GRN.jl does not write the spike-and-slab indicators: an effect that is
+excluded in an iteration is stored as exactly 0, so the PIP is the share of
+retained iterations with a non-zero effect. The PIP has no meaning for BL,
+whose effects are never exactly zero.
+"""
+function read_effects(outdir, file, dims)
+    post = GRN.preliminary_posterior(joinpath(outdir, file))
+    post.iterations == length(MCMC_RANGE) ||
+        error("$(file) holds $(post.iterations) iterations, expected " *
+              "$(length(MCMC_RANGE)).")
+    return (mean = round.(summary_vector_to_matrix(post.mean, dims), digits = 6),
+            pip  = summary_vector_to_matrix(post.pip, dims))
 end
 
+# Output is written as uncompressed text (compress = false), as in the paper's
+# runs; GRN.jl compresses its output by default, which would add to the run time.
 function fit_grn(sim, workdir::AbstractString; laplace::Bool)
     ispath(workdir) && rm(workdir; force = true, recursive = true)
     mkpath(workdir)
@@ -395,9 +396,11 @@ function fit_grn(sim, workdir::AbstractString; laplace::Bool)
     elapsed = @elapsed cd(workdir) do
         if laplace
             GRN.grn(sim.Yobs, sim.Xobs, MCMC_RANGE; outpath = "grn_output",
+                    compress = false,
                     priors = (Gprior = GRN.Laplace(), Qprior = GRN.Laplace()))
         else
-            GRN.grn(sim.Yobs, sim.Xobs, MCMC_RANGE; outpath = "grn_output")
+            GRN.grn(sim.Yobs, sim.Xobs, MCMC_RANGE; outpath = "grn_output",
+                    compress = false)
         end
     end
     return elapsed, joinpath(workdir, "grn_output")
@@ -407,15 +410,14 @@ end
     run_bssm(sim; workdir) -> (elapsed, posterior)
 
 Fits the Bayesian spike-and-slab model (GRN.jl default priors) and returns
-the run time and the posterior means of the effects and inclusion
-indicators (PIPs) for Lambda_1 (B) and Lambda_2 (F).
+the run time, the posterior means of the effects and the inclusion
+probabilities (PIPs) for Lambda_1 (B) and Lambda_2 (F).
 """
 function run_bssm(sim; workdir::AbstractString, keep_mcmc::Bool = false)
     elapsed, out = fit_grn(sim, workdir; laplace = false)
-    post = (effB = round.(read_grn_matrix(out, "G_effects.tsv", size(sim.Btrue)), digits = 6),
-            pipB = read_grn_matrix(out, "G_indicator.tsv", size(sim.Btrue)),
-            effF = round.(read_grn_matrix(out, "Q_effects.tsv", size(sim.Ftrue)), digits = 6),
-            pipF = read_grn_matrix(out, "Q_indicator.tsv", size(sim.Ftrue)))
+    B = read_effects(out, "G_effects.tsv", size(sim.Btrue))
+    F = read_effects(out, "Q_effects.tsv", size(sim.Ftrue))
+    post = (effB = B.mean, pipB = B.pip, effF = F.mean, pipF = F.pip)
     keep_mcmc || rm(workdir; force = true, recursive = true)
     return elapsed, post
 end
@@ -438,8 +440,8 @@ Fits the Bayesian Lasso (Laplace priors on Lambda_1 and Lambda_2).
 """
 function run_bl(sim; workdir::AbstractString, keep_mcmc::Bool = false)
     elapsed, out = fit_grn(sim, workdir; laplace = true)
-    post = (effB = round.(read_grn_matrix(out, "G_effects.tsv", size(sim.Btrue)), digits = 6),
-            effF = round.(read_grn_matrix(out, "Q_effects.tsv", size(sim.Ftrue)), digits = 6))
+    post = (effB = read_effects(out, "G_effects.tsv", size(sim.Btrue)).mean,
+            effF = read_effects(out, "Q_effects.tsv", size(sim.Ftrue)).mean)
     keep_mcmc || rm(workdir; force = true, recursive = true)
     return elapsed, post
 end

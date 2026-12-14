@@ -38,8 +38,8 @@ their input relative to their own location.
 
 | Component | Version used | Notes |
 |---|---|---|
-| Julia | 1.13 | `julia` on the `PATH` (or set `JULIA=/path/to/julia`) |
-| GRN.jl | the version used for the paper | installed from its repository by the setup script |
+| Julia | 1.13 (1.12 or newer) | `julia` on the `PATH` (or set `JULIA=/path/to/julia`) |
+| GRN.jl | 0.1.0, commit `97adf3f` | installed from <https://github.com/BgroveP/GRN> by the setup script |
 | R | 4.5.1 | `Rscript` on the `PATH` (or set `RSCRIPT=...`); `R_HOME` for RCall if needed |
 | ssemQr | 0.1.2 | with fssemR 0.1.8, qtl 1.74, igraph 2.3.4, network 1.20.0, ggnetwork 0.5.14, Matrix 1.7.3 |
 | Shell | bash | Linux, macOS, or Git Bash / WSL on Windows |
@@ -71,10 +71,22 @@ cd reproducibility
 # R packages (ssemQr from CRAN or, if archived, from github.com/Ivis4ml/ssemQr)
 Rscript setup/install_R_packages.R
 
-# Julia environment; GRN_JL_SOURCE = git URL or local path of GRN.jl,
-# GRN_JL_REV = tag or commit used for the paper (recommended)
-GRN_JL_SOURCE=<GRN.jl repository URL> GRN_JL_REV=<tag-or-commit> \
-    julia setup/install_julia_packages.jl
+# Julia environment, including GRN.jl
+julia setup/install_julia_packages.jl
+```
+
+The Julia script installs GRN.jl from its repository, which is equivalent to:
+
+```julia
+using Pkg
+Pkg.add(url = "https://github.com/BgroveP/GRN")
+```
+
+This installs the latest version of the `main` branch. To install the exact
+version with which this pipeline was last tested, set `GRN_JL_REV`:
+
+```bash
+GRN_JL_REV=97adf3f julia setup/install_julia_packages.jl
 ```
 
 The setup scripts write `Manifest.toml` and `setup/R_sessionInfo.txt`.
@@ -107,7 +119,7 @@ Default settings, which are those of the paper:
 | Marker densities | K = 250, 500, 800, 1,000, 5,000 |
 | Sample sizes | N = 10, 100, 500, 1,000, 5,000 |
 | Replicates | 10 per scenario |
-| Thread counts | 1 and 4 |
+| Thread counts | 1 and 4 (PIP study: 4) |
 | ssemQr | K ≤ 1,000 only |
 | PIP study | K = 250; N = 10 to 500,000; PIP thresholds 0.5, 0.7, 0.9, 0.95, 0.99, 0.999 |
 
@@ -145,7 +157,7 @@ Both Julia scripts can also be called directly from `reproducibility/`:
 ```bash
 julia --project=. --threads=1 julia/benchmark.jl --markers 800
 julia --project=. --threads=4 julia/benchmark.jl --markers 800 --methods BSSM,BL
-julia --project=. --threads=1 julia/benchmark_pip.jl --markers 250 --sample-sizes 10,100,500
+julia --project=. --threads=4 julia/benchmark_pip.jl --markers 250 --sample-sizes 10,100,500
 julia --project=. julia/benchmark.jl --help
 ```
 
@@ -197,10 +209,18 @@ workbook. The non-convergence of ssemQr at N = 10 is also reproduced.
 
 **GRN.jl results.** Before each BSSM or BL fit, Julia's global random number
 generator is seeded with the dataset seed. With the same GRN.jl version and
-1 thread, the chains are therefore reproducible. Note that a few BL runs of
+the same number of threads, the chains are therefore reproducible. With
+GRN.jl `97adf3f` and 1 thread, BSSM gave the same TP, FP and
+RMSE (to about 6 decimals) as the paper's workbook for K = 250 and N = 10, 100 and 1,000
+(replicates 1 and 2). Note that a few BL runs of
 the paper were relaunched with a different MCMC seed; the seed actually used
-is recorded in each row of the paper's workbooks. Multi-threaded runs may
-differ slightly because of scheduling, so they are used only for run times.
+is recorded in each row of the paper's workbooks. The
+number of threads changes the random numbers used for each gene, so runs with
+1 and 4 threads are different chains of the same model. They can select
+different eQTL when PIPs are close to the threshold: for K = 250, N = 1,000,
+replicate 1, BSSM found between 9 and 15 true eQTL across four seeds. The
+4-thread benchmark is used only for run times. The PIP study of the paper was
+run with 4 threads, which is also the default here (`--pip-threads`).
 
 **Run times** depend on the hardware and on the load of the machine.
 
@@ -229,5 +249,12 @@ definitions are unchanged. The following problems were fixed:
   now arguments instead of being edited in each script copy. The unused
   N = 10,000 level of the main design was dropped; this does not change any
   seed.
+- **GRN.jl output format.** Since October 2026, GRN.jl no longer writes the
+  inclusion indicators (`*_indicator.tsv`) and compresses its output by
+  default. PIPs are now computed from the effects files, as the share of
+  retained iterations with a non-zero effect. This gives exactly the same
+  values as the indicator files. Output is written uncompressed
+  (`compress = false`), as in the original runs, so run times stay comparable.
+  This requires a GRN.jl version with the `preliminary_posterior` function.
 - **Disk use.** GRN.jl MCMC sample files are deleted after each fit
   (`--keep-mcmc` keeps them).

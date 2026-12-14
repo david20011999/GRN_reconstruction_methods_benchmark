@@ -30,6 +30,7 @@ THREADS="1 4"
 REPLICATES=10
 SAMPLE_SIZES="10,100,500,1000,5000"
 PIP_MARKERS="250"
+PIP_THREADS=4                # as in the paper: the thread count changes the chains
 PIP_SAMPLE_SIZES="10,100,500,1000,5000,10000,50000,100000,500000"
 PIP_THRESHOLDS="0.5,0.7,0.9,0.95,0.99,0.999"
 SSEMQR_MAX_MARKERS=1000      # ssemQr exhausted 188 GB of RAM at K = 5,000
@@ -49,6 +50,7 @@ Usage: $(basename "$0") [options]
   -r, --replicates R             replicates per scenario      [${REPLICATES}]
   -n, --sample-sizes N1,N2,...   main-design sample sizes     [${SAMPLE_SIZES}]
       --pip-markers "K ..."      K for the PIP study ("" = none) [${PIP_MARKERS}]
+      --pip-threads T            Julia threads of the PIP study [${PIP_THREADS}]
       --pip-sample-sizes N1,...  sample sizes of the PIP study
                                  [${PIP_SAMPLE_SIZES}]
       --pip-thresholds p1,...    PIP thresholds               [${PIP_THRESHOLDS}]
@@ -74,6 +76,7 @@ while [[ $# -gt 0 ]]; do
     -r|--replicates)       REPLICATES="$2"; shift 2 ;;
     -n|--sample-sizes)     SAMPLE_SIZES="$2"; shift 2 ;;
     --pip-markers)         PIP_MARKERS="$2"; shift 2 ;;
+    --pip-threads)         PIP_THREADS="$2"; shift 2 ;;
     --pip-sample-sizes)    PIP_SAMPLE_SIZES="$2"; shift 2 ;;
     --pip-thresholds)      PIP_THRESHOLDS="$2"; shift 2 ;;
     --ssemqr-max-markers)  SSEMQR_MAX_MARKERS="$2"; shift 2 ;;
@@ -153,7 +156,7 @@ fi
 # ------------------------------------------------------------- stage 2: PIP --
 if [[ ${RUN_PIP} -eq 1 && -n "${PIP_MARKERS// /}" ]]; then
   for K in ${PIP_MARKERS}; do
-    julia_base 1 benchmark_pip.jl; extra_args
+    julia_base "${PIP_THREADS}" benchmark_pip.jl; extra_args
     run "pip_K${K}.log" "${JCMD[@]}" \
         --markers "${K}" --sample-sizes "${PIP_SAMPLE_SIZES}" \
         --thresholds "${PIP_THRESHOLDS}" --replicates "${REPLICATES}" \
