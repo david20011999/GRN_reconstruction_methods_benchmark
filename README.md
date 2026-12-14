@@ -66,7 +66,8 @@ cost and need tens of GB of memory.
 ## 1. Installation
 
 ```bash
-cd reproducibility
+git clone https://github.com/david20011999/GRN_reconstruction_methods_benchmark.git
+cd GRN_reconstruction_methods_benchmark
 
 # R packages (ssemQr from CRAN or, if archived, from github.com/Ivis4ml/ssemQr)
 Rscript setup/install_R_packages.R
